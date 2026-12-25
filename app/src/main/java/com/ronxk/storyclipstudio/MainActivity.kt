@@ -135,13 +135,7 @@ fun StoryClipApp() {
                                     if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                                         status = "इस फोन में चुनी हुई भाषा का Text-to-Speech voice उपलब्ध नहीं है"
                                     } else {
-                                        speechEngine.setPitch(when {
-                                            voice.startsWith("Alpha") -> 1.15f
-                                            voice.startsWith("Beta") -> 1.35f
-                                            voice.startsWith("Omega") -> 0.8f
-                                            voice.startsWith("Psi") -> 0.65f
-                                            else -> 1f
-                                        })
+                                        speechEngine.setPitch(pitchFor(voice))
                                         speechEngine.speak(story, TextToSpeech.QUEUE_FLUSH, null, "ronxk-story-preview")
                                         status = "फोन के installed voice से narration preview चल रहा है"
                                     }
@@ -155,7 +149,7 @@ fun StoryClipApp() {
                             }
                             Text("Aspect ratio", color = fg, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("9:16", "16:9", "1:1").forEach { a -> FilterChip(selected = aspect == a, onClick = { aspect = a }, label = { Text(a) }) } }
-                            Text("720p / 1080p MP4 export: not available until video renderer is connected", color = fg.copy(alpha = .65f), fontSize = 12.sp)
+                            Text("Reel video is exported at 1080x1920 (9:16).", color = fg.copy(alpha = .65f), fontSize = 12.sp)
                         } }
                         if (scenes.isNotEmpty()) {
                             item { Text("Editable scenes", color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
@@ -163,6 +157,7 @@ fun StoryClipApp() {
                                 OutlinedTextField(value = scenes[index], onValueChange = { scenes = scenes.toMutableList().also { list -> list[index] = it } }, modifier = Modifier.fillMaxWidth(), label = { Text("Scene " + (index + 1)) })
                             }
                         }
+                        if (scenes.isNotEmpty()) item { SectionCard(panel, fg, "4 · Reel video") { ReelContent(scenes, language, voice, fg) } }
                         item {
                             Text(status, color = if (scenes.isEmpty()) Color(0xFFFFB45C) else accent, fontSize = 12.sp)
                             Text("Selected: " + selectedStyle + " · " + voice + " · " + aspect, color = fg.copy(alpha = .7f), fontSize = 12.sp)

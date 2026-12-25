@@ -160,7 +160,7 @@ private object ShortsExporter {
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 thread {
-                    val error = runCatching { publish(context, file) }.exceptionOrNull()
+                    val error = runCatching { saveVideo(context, file) }.exceptionOrNull()
                     Handler(Looper.getMainLooper()).post {
                         if (myJob != job) return@post
                         if (error != null) fail(error.message)
@@ -184,27 +184,33 @@ private object ShortsExporter {
             fail(e.message)
         }
     }
+}
 
-    /** Copies a finished clip into the phone's gallery (Android 10 and newer). */
-    private fun publish(context: Context, file: File) {
-        if (Build.VERSION.SDK_INT < 29) return
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/RONXK")
-        }
-        val target = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("Gallery में file नहीं बन सकी")
-        try {
-            val stream = resolver.openOutputStream(target) ?: error("Gallery में लिख नहीं सके")
-            stream.use { out -> file.inputStream().use { it.copyTo(out) } }
-        } catch (e: Exception) {
-            resolver.delete(target, null, null)
-            throw e
-        }
-        file.delete()
+/** Saves a finished video to the gallery (Android 10+), else app storage. Returns where it went. */
+fun saveVideo(context: Context, file: File): String {
+    if (Build.VERSION.SDK_INT < 29) {
+        val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+        val kept = File(folder, file.name)
+        if (kept != file) file.copyTo(kept, overwrite = true)
+        return kept.absolutePath
     }
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/RONXK")
+    }
+    val target = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+        ?: error("Gallery में file नहीं बन सकी")
+    try {
+        val stream = resolver.openOutputStream(target) ?: error("Gallery में लिख नहीं सके")
+        stream.use { out -> file.inputStream().use { it.copyTo(out) } }
+    } catch (e: Exception) {
+        resolver.delete(target, null, null)
+        throw e
+    }
+    file.delete()
+    return "Gallery → Movies/RONXK"
 }
 
 @Composable
