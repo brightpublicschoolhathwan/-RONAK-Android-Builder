@@ -9,12 +9,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,6 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,30 +40,31 @@ private val styles = listOf("Flat Cartoon", "Classic Stickman", "Paper Cutout", 
 @Composable
 fun StoryClipApp() {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf("Home") }
-    var theme by remember { mutableStateOf("Cyberpunk") }
-    var story by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("Hindi") }
-    var selectedStyle by remember { mutableStateOf("Anime") }
-    var voice by remember { mutableStateOf("No narration") }
-    var aspect by remember { mutableStateOf("9:16") }
-    var scenes by remember { mutableStateOf(listOf<String>()) }
-    var status by remember { mutableStateOf("AI providers not connected") }
+    var tab by rememberSaveable { mutableStateOf("Home") }
+    var theme by rememberSaveable { mutableStateOf("Cyberpunk") }
+    var story by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf("Hindi") }
+    var selectedStyle by rememberSaveable { mutableStateOf("Anime") }
+    var voice by rememberSaveable { mutableStateOf("No narration") }
+    var aspect by rememberSaveable { mutableStateOf("9:16") }
+    var scenes by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var status by rememberSaveable { mutableStateOf("AI providers not connected") }
     var savedProjects by remember { mutableStateOf(LocalProjectStore.load(context)) }
     val speechEngine = remember { TextToSpeech(context) { } }
     DisposableEffect(speechEngine) {
         onDispose { speechEngine.shutdown() }
     }
     val dark = theme != "White"
-    val bg = if (dark) Color(0xFF080B16) else Color(0xFFF5F7FB)
-    val panel = if (dark) Color(0xFF141A2B) else Color.White
+    val bg = when (theme) { "White" -> Color(0xFFF5F7FB); "Dark" -> Color(0xFF121212); "Neon" -> Color(0xFF07130D); else -> Color(0xFF080B16) }
+    val panel = when (theme) { "White" -> Color.White; "Dark" -> Color(0xFF1E1E1E); "Neon" -> Color(0xFF102318); else -> Color(0xFF141A2B) }
     val fg = if (dark) Color(0xFFF4F6FF) else Color(0xFF171A27)
-    val accent = Color(0xFF00D9F5)
+    val accent = when (theme) { "White" -> Color(0xFF6554E8); "Dark" -> Color(0xFF90CAF9); "Neon" -> Color(0xFF39FF88); else -> Color(0xFF00D9F5) }
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = panel) else lightColorScheme(primary = Color(0xFF6554E8), background = bg, surface = panel)) {
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = panel) else lightColorScheme(primary = accent, background = bg, surface = panel)) {
         Scaffold(containerColor = bg, bottomBar = {
             NavigationBar(containerColor = panel) {
                 NavigationBarItem(selected = tab == "Home", onClick = { tab = "Home" }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                NavigationBarItem(selected = tab == "Shorts", onClick = { tab = "Shorts" }, icon = { Icon(Icons.Default.ContentCut, null) }, label = { Text("Shorts") })
                 NavigationBarItem(selected = tab == "Beta", onClick = { tab = "Beta" }, icon = { Icon(Icons.Default.Science, null) }, label = { Text("Beta") })
                 NavigationBarItem(selected = tab == "Videos", onClick = { tab = "Videos" }, icon = { Icon(Icons.Default.Movie, null) }, label = { Text("Videos") })
             }
@@ -97,7 +102,7 @@ fun StoryClipApp() {
                             Text("AI Story Writer: Not connected · Scene splitting works on-device", color = fg.copy(alpha = .65f), fontSize = 12.sp)
                             OutlinedButton(onClick = {
                                 if (story.isBlank()) status = "पहले कहानी लिखें" else {
-                                    LocalProjectStore.save(context, story, scenes, selectedStyle, voice, aspect)
+                                    LocalProjectStore.save(context, Project(story, scenes, selectedStyle, voice, aspect, language))
                                     savedProjects = LocalProjectStore.load(context)
                                     status = "Draft इस फोन में सेव हो गया"
                                 }
@@ -107,7 +112,7 @@ fun StoryClipApp() {
                             styles.chunked(2).forEach { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     pair.forEach { style ->
-                                        Surface(modifier = Modifier.weight(1f).clickable { selectedStyle = style }, shape = RoundedCornerShape(12.dp), color = if (selectedStyle == style) Color(0xFF123A4A) else bg, border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedStyle == style) accent else fg.copy(alpha = .12f))) {
+                                        Surface(modifier = Modifier.weight(1f).clickable { selectedStyle = style }, shape = RoundedCornerShape(12.dp), color = if (selectedStyle == style) accent.copy(alpha = .18f) else bg, border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedStyle == style) accent else fg.copy(alpha = .12f))) {
                                             Text(style, Modifier.padding(12.dp), color = fg, fontSize = 12.sp, fontWeight = if (selectedStyle == style) FontWeight.Bold else FontWeight.Normal)
                                         }
                                     }
@@ -117,16 +122,26 @@ fun StoryClipApp() {
                         } }
                         item { SectionCard(panel, fg, "3 · Voice & video settings") {
                             Text("Narration", color = fg, fontWeight = FontWeight.SemiBold)
-                            Text("Voice preview uses the speech voices installed on your phone.", color = fg.copy(alpha = .65f), fontSize = 12.sp)
+                            Text("Preview uses your phone's speech voice; each option only changes the pitch.", color = fg.copy(alpha = .65f), fontSize = 12.sp)
                             OutlinedButton(onClick = {
                                 if (story.isBlank()) {
                                     status = "पहले कहानी लिखें"
+                                } else if (voice == "No narration") {
+                                    speechEngine.stop()
+                                    status = "Narration बंद है — preview के लिए कोई voice चुनें"
                                 } else {
                                     val locale = if (language == "Hindi") Locale.forLanguageTag("hi-IN") else Locale.US
                                     val result = speechEngine.setLanguage(locale)
                                     if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                                         status = "इस फोन में चुनी हुई भाषा का Text-to-Speech voice उपलब्ध नहीं है"
                                     } else {
+                                        speechEngine.setPitch(when {
+                                            voice.startsWith("Alpha") -> 1.15f
+                                            voice.startsWith("Beta") -> 1.35f
+                                            voice.startsWith("Omega") -> 0.8f
+                                            voice.startsWith("Psi") -> 0.65f
+                                            else -> 1f
+                                        })
                                         speechEngine.speak(story, TextToSpeech.QUEUE_FLUSH, null, "ronxk-story-preview")
                                         status = "फोन के installed voice से narration preview चल रहा है"
                                     }
@@ -145,8 +160,7 @@ fun StoryClipApp() {
                         if (scenes.isNotEmpty()) {
                             item { Text("Editable scenes", color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                             items(scenes.size) { index ->
-                                var sceneText by remember(scenes[index]) { mutableStateOf(scenes[index]) }
-                                OutlinedTextField(value = sceneText, onValueChange = { sceneText = it; scenes = scenes.toMutableList().also { list -> list[index] = it } }, modifier = Modifier.fillMaxWidth(), label = { Text("Scene " + (index + 1)) })
+                                OutlinedTextField(value = scenes[index], onValueChange = { scenes = scenes.toMutableList().also { list -> list[index] = it } }, modifier = Modifier.fillMaxWidth(), label = { Text("Scene " + (index + 1)) })
                             }
                         }
                         item {
@@ -154,6 +168,7 @@ fun StoryClipApp() {
                             Text("Selected: " + selectedStyle + " · " + voice + " · " + aspect, color = fg.copy(alpha = .7f), fontSize = 12.sp)
                         }
                     }
+                    "Shorts" -> item { SectionCard(panel, fg, "Long → Short video") { ShortsContent(fg) } }
                     "Beta" -> item { SectionCard(panel, fg, "AI integrations") {
                         listOf("AI Story Writer", "AI Script Generator", "AI Scene Generator", "AI Image Generator", "AI Voice Generator", "AI Subtitle Generator", "AI Video Generator").forEach {
                             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -167,9 +182,19 @@ fun StoryClipApp() {
                     else -> {
                         item { SectionCard(panel, fg, "Saved projects on this phone") {
                             if (savedProjects.isEmpty()) Text("No saved projects yet. Create a story and tap Save project.", color = fg.copy(alpha = .7f), fontSize = 13.sp)
-                            savedProjects.forEachIndexed { index, title ->
+                            savedProjects.forEachIndexed { index, project ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(title, color = fg, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                    Text(project.summary, color = fg, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                    TextButton(onClick = {
+                                        story = project.story
+                                        scenes = project.scenes
+                                        selectedStyle = project.style
+                                        voice = project.voice
+                                        aspect = project.aspect
+                                        language = project.language
+                                        status = "Saved project खुल गया"
+                                        tab = "Home"
+                                    }, enabled = project.story.isNotBlank()) { Text("Open") }
                                     TextButton(onClick = { LocalProjectStore.delete(context, index); savedProjects = LocalProjectStore.load(context) }) { Text("Delete") }
                                 }
                                 HorizontalDivider(color = fg.copy(alpha = .1f))
@@ -199,27 +224,68 @@ private fun SectionCard(panel: Color, fg: Color, title: String, content: @Compos
 }
 
 
+private data class Project(
+    val story: String,
+    val scenes: List<String>,
+    val style: String,
+    val voice: String,
+    val aspect: String,
+    val language: String,
+    val oldSummary: String = ""
+) {
+    val summary: String
+        get() = oldSummary.ifBlank {
+            story.trim().replace(Regex("\\s+"), " ").take(48) + " · ${scenes.size} scenes · $style · $voice · $aspect"
+        }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("story", story).put("scenes", JSONArray(scenes)).put("style", style)
+        .put("voice", voice).put("aspect", aspect).put("language", language)
+        .put("oldSummary", oldSummary)
+
+    companion object {
+        fun fromJson(json: JSONObject): Project {
+            val array = json.getJSONArray("scenes")
+            return Project(
+                json.getString("story"), List(array.length()) { array.getString(it) },
+                json.getString("style"), json.getString("voice"), json.getString("aspect"),
+                json.getString("language"), json.optString("oldSummary")
+            )
+        }
+    }
+}
+
 private object LocalProjectStore {
     private const val PREFS = "ronxk_local_projects"
-    private const val KEY = "titles"
+    private const val KEY = "projects"
+    private const val OLD_KEY = "titles"
 
-    fun load(context: android.content.Context): List<String> =
+    private fun prefs(context: android.content.Context) =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(KEY, "")!!.split("\n").filter { it.isNotBlank() }
 
-    fun save(context: android.content.Context, story: String, scenes: List<String>, style: String, voice: String, aspect: String) {
-        val title = story.trim().replace(Regex("\\s+"), " ").take(48)
-        val old = load(context)
-        val details = "$title · ${scenes.size} scenes · $style · $voice · $aspect"
-        val updated = (listOf(details) + old).distinct().take(50)
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-            .putString(KEY, updated.joinToString("\n")).apply()
+    fun load(context: android.content.Context): List<Project> {
+        val json = prefs(context).getString(KEY, null)
+        if (json != null) {
+            val array = JSONArray(json)
+            return List(array.length()) { Project.fromJson(array.getJSONObject(it)) }
+        }
+        // Drafts from the earlier version only kept a summary line; keep them listed.
+        return prefs(context).getString(OLD_KEY, "")!!.split("\n").filter { it.isNotBlank() }
+            .map { Project("", emptyList(), "Anime", "No narration", "9:16", "Hindi", it) }
     }
+
+    private fun write(context: android.content.Context, projects: List<Project>) {
+        val array = JSONArray()
+        projects.forEach { array.put(it.toJson()) }
+        prefs(context).edit().putString(KEY, array.toString()).apply()
+    }
+
+    fun save(context: android.content.Context, project: Project) =
+        write(context, (listOf(project) + load(context)).distinct().take(50))
 
     fun delete(context: android.content.Context, index: Int) {
         val updated = load(context).toMutableList()
         if (index in updated.indices) updated.removeAt(index)
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-            .putString(KEY, updated.joinToString("\n")).apply()
+        write(context, updated)
     }
 }
